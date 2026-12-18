@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Cane Dashboard</title>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --card: #ffffff;
+    --ink: #161616;
+    --muted: #555049;
+    --line: #ddd7cc;
+    --ok: #1d6b3a;
+    --ok-bg: #e3f2e7;
+    --warn: #8a5300;
+    --warn-bg: #fff1d6;
+    --bad: #b3261e;
+    --bad-bg: #fde4e1;
+    --idle: #4a4a4a;
+    --idle-bg: #ebe8e1;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 20px;
+    line-height: 1.35;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 40px; }
+
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px;
+    margin-bottom: 20px;
+  }
+  h1 { font-size: 34px; margin: 0; letter-spacing: -0.5px; flex: 1 1 auto; }
+  .pill {
+    font-size: 18px; font-weight: 700; padding: 8px 14px; border-radius: 999px;
+    background: var(--idle-bg); color: var(--idle); border: 2px solid currentColor;
+  }
+  .pill.on { background: var(--ok-bg); color: var(--ok); }
+  button {
+    font: inherit; font-size: 20px; font-weight: 700;
+    padding: 12px 22px; min-height: 52px; border-radius: 12px; cursor: pointer;
+    border: 2px solid var(--ink); background: var(--ink); color: #fff;
+  }
+  button.secondary { background: transparent; color: var(--ink); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button:focus-visible { outline: 4px solid #2f6fdb; outline-offset: 3px; }
+
+  .status {
+    border-radius: 20px; padding: 32px 28px; margin-bottom: 20px;
+    border: 4px solid currentColor; background: var(--idle-bg); color: var(--idle);
+    display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
+  }
+  .status .icon {
+    width: 96px; height: 96px; border-radius: 50%; flex: 0 0 auto;
+    display: grid; place-items: center; font-size: 56px; font-weight: 900;
+    background: currentColor;
+  }
+  .status .icon span { color: #fff; }
+  .status .words { flex: 1 1 320px; }
+  .status .big { font-size: 56px; font-weight: 900; line-height: 1.05; margin: 0; }
+  .status .small { font-size: 26px; font-weight: 600; margin: 8px 0 0; color: var(--ink); }
+  .status.ok { background: var(--ok-bg); color: var(--ok); }
+  .status.warn { background: var(--warn-bg); color: var(--warn); }
+  .status.bad { background: var(--bad-bg); color: var(--bad); }
+  .status.bad.flash { animation: flash 1s steps(2, start) infinite; }
+  @keyframes flash { 50% { background: #fff; } }
+  @media (prefers-reduced-motion: reduce) { .status.bad.flash { animation: none; } }
+
+  .grid {
+    display: grid; gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    margin-bottom: 20px;
+  }
+  .card {
+    background: var(--card); border: 2px solid var(--line); border-radius: 16px;
+    padding: 20px;
+  }
+  .card h2 { font-size: 20px; margin: 0 0 8px; color: var(--muted); font-weight: 700; }
+  .card .value { font-size: 40px; font-weight: 900; margin: 0; line-height: 1.1; }
+  .card .detail { font-size: 20px; color: var(--muted); margin: 6px 0 0; }
+  .tag {
+    display: inline-block; font-size: 18px; font-weight: 800; padding: 4px 12px;
+    border-radius: 8px; margin-top: 10px; border: 2px solid currentColor;
+  }
+  .tag.ok { color: var(--ok); background: var(--ok-bg); }
+  .tag.warn { color: var(--warn); background: var(--warn-bg); }
+  .tag.bad { color: var(--bad); background: var(--bad-bg); }
+  .tag.idle { color: var(--idle); background: var(--idle-bg); }
+
+  .meter {
+    height: 14px; border-radius: 7px; background: var(--idle-bg);
+    border: 2px solid var(--line); margin-top: 12px; overflow: hidden;
+  }
+  .meter > div { height: 100%; width: 0; background: var(--ok); transition: width 0.15s linear, background 0.15s linear; }
+  .meter > div.warn { background: #c27a00; }
+  .meter > div.bad { background: var(--bad); }
+
+  .log { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 20px; }
+  .log h2 { font-size: 22px; margin: 0 0 12px; }
+  .log ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+  .log li { padding: 10px 0; border-top: 1px solid var(--line); display: flex; gap: 16px; }
+  .log li:first-child { border-top: 0; }
+  .log time { color: var(--muted); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+  .empty { color: var(--muted); }
+
+  .notice {
+    background: var(--warn-bg); color: var(--ink); border: 2px solid var(--warn);
+    border-radius: 12px; padding: 14px 18px; margin-bottom: 20px; display: none;
+  }
+  .notice.show { display: block; }
+
+  @media (max-width: 600px) {
+    body { font-size: 18px; }
+    .status .big { font-size: 40px; }
+    .status .icon { width: 72px; height: 72px; font-size: 40px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Smart Cane</h1>
+    <span class="pill" id="connPill">Not connected</span>
+    <button id="connectBtn">Connect cane</button>
+    <button id="demoBtn" class="secondary">Demo mode</button>
+  </header>
+
+  <div class="notice" id="notice"></div>
+
+  <section class="status" id="status" aria-live="assertive">
+    <div class="icon"><span id="statusIcon">?</span></div>
+    <div class="words">
+      <p class="big" id="statusBig">Waiting for cane</p>
+      <p class="small" id="statusSmall">Plug the cane into this laptop and press "Connect cane."</p>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2>Holding the cane</h2>
+      <p class="value" id="touchValue">--</p>
+      <p class="detail" id="touchDetail">capacitive touch on the handle</p>
+      <span class="tag" id="touchTag" hidden></span>
+    </div>
+    <div class="card">
+      <h2>Obstacle ahead</h2>
+      <p class="value" id="distValue">--</p>
+      <p class="detail">time-of-flight sensor</p>
+      <div class="meter" aria-hidden="true"><div id="distBar"></div></div>
+      <span class="tag" id="distTag" hidden></span>
+    </div>
+    <div class="card">
+      <h2>Item above head</h2>
+      <p class="value" id="irValue">--</p>
+      <p class="detail">IR sensor, head height</p>
+      <span class="tag" id="irTag" hidden></span>
+    </div>
+    <div class="card">
+      <h2>Cane position</h2>
+      <p class="value" id="tiltValue">--</p>
+      <p class="detail">tilt from upright</p>
+      <span class="tag" id="tiltTag" hidden></span>
+    </div>
+    <div class="card">
+      <h2>Impact</h2>
+      <p class="value" id="accelValue">--</p>
+      <p class="detail">biggest hit just now</p>
+      <span class="tag" id="accelTag" hidden></span>
+    </div>
+  </section>
+
+  <section class="log">
+    <h2>What happened</h2>
+    <ul id="logList"><li class="empty">Nothing yet.</li></ul>
+  </section>
+</div>
+
+<script>
+  // ---------- settings (match the Arduino sketch) ----------
+  const veryCloseCm = 50;     // below this = very close
+  const closeCm = 150;        // below this = close
+  const maxMeterCm = 200;     // distance bar is empty at this range
+  const impactThreshold = 2.5;
+  const tiltThreshold = 60;
+  const baudRate = 115200;    // must match Serial.begin() in the sketch
+  const staleMs = 3000;       // warn if no data for this long
+
+  const states = {
+    0: { cls: "idle", icon: "–", big: "Cane not in hand",    small: "Nobody is holding the cane right now." },
+    1: { cls: "ok",   icon: "✓", big: "All good",            small: "Holding the cane. The path ahead looks clear." },
+    2: { cls: "warn", icon: "!", big: "Something ahead",     small: "An object is close. Slow down." },
+    3: { cls: "bad",  icon: "!", big: "Obstacle very close", small: "Stop. Something is right in front of the cane." },
+    4: { cls: "bad",  icon: "!", big: "Watch your head",     small: "Something is at head height ahead. Duck or stop." },
+    5: { cls: "warn", icon: "!", big: "Checking a bump",     small: "The cane felt a hard hit. Stand it upright if everything is fine." },
+    6: { cls: "bad",  icon: "!", big: "Possible fall",       small: "Stand the cane upright to cancel the alert." },
+    7: { cls: "bad",  icon: "!", big: "FALL DETECTED",       small: "Check on them now. Standing the cane upright clears the alarm." }
+  };
+
+  const el = (id) => document.getElementById(id);
+  let lastState = null;
+  let port = null;
+  let reader = null;
+  let demoTimer = null;
+  let lastDataAt = 0;
+  let staleShown = false;
+
+  // ---------- work out the big status from the sensors ----------
+  // data.fall comes from the Arduino: 0 none, 1 checking a bump, 2 countdown, 3 alarm
+  function computeState(d) {
+    if (d.fall === 3) return 7;
+    if (d.fall === 2) return 6;
+    if (d.fall === 1) return 5;
+    if (d.touch !== 1) return 0;
+    if (d.ir === 1) return 4;                       // head-height hazard comes first
+    const hasDist = d.tof > 0;
+    if (hasDist && d.tof < veryCloseCm) return 3;
+    if (hasDist && d.tof < closeCm) return 2;
+    return 1;
+  }
+
+  // ---------- update the screen ----------
+  function setTag(tagEl, cls, text) {
+    tagEl.hidden = false;
+    tagEl.className = "tag " + cls;
+    tagEl.textContent = text;
+  }
+
+  function update(data) {
+    const state = computeState(data);
+
+    // big status
+    const s = states[state];
+    el("status").className = "status " + s.cls + (s.cls === "bad" ? " flash" : "");
+    el("statusIcon").textContent = s.icon;
+    el("statusBig").textContent = s.big;
+    if (state === 6 && data.cd > 0) {
+      el("statusSmall").textContent = "Sending an alert in " + data.cd + " seconds. Stand the cane upright to cancel.";
+    } else {
+      el("statusSmall").textContent = s.small;
+    }
+
+    // capacitive touch (is the user holding the cane)
+    if (data.touch === 1) {
+      el("touchValue").textContent = "Yes";
+      setTag(el("touchTag"), "ok", "Holding");
+    } else {
+      el("touchValue").textContent = "No";
+      setTag(el("touchTag"), "idle", "Not held");
+    }
+    el("touchDetail").textContent = data.cap !== undefined
+      ? "capacitive touch, reading " + Math.round(data.cap)
+      : "capacitive touch on the handle";
+
+    // time of flight
+    if (data.tof !== undefined) {
+      const bar = el("distBar");
+      if (data.tof <= 0) {
+        el("distValue").textContent = "Nothing";
+        setTag(el("distTag"), "ok", "Clear");
+        bar.style.width = "0%";
+        bar.className = "";
+      } else {
+        el("distValue").textContent = Math.round(data.tof) + " cm";
+        const near = Math.max(0, Math.min(1, 1 - data.tof / maxMeterCm));
+        bar.style.width = Math.round(near * 100) + "%";
+        if (data.tof < veryCloseCm) { setTag(el("distTag"), "bad", "Very close"); bar.className = "bad"; }
+        else if (data.tof < closeCm) { setTag(el("distTag"), "warn", "Close"); bar.className = "warn"; }
+        else { setTag(el("distTag"), "ok", "Clear"); bar.className = ""; }
+      }
+    }
+
+    // IR (head height)
+    if (data.ir !== undefined) {
+      if (data.ir === 1) {
+        el("irValue").textContent = "Watch out";
+        setTag(el("irTag"), "bad", "Duck or stop");
+      } else {
+        el("irValue").textContent = "Clear";
+        setTag(el("irTag"), "ok", "Head is clear");
+      }
+    }
+
+    // tilt
+    if (data.tilt !== undefined) {
+      el("tiltValue").textContent = Math.round(data.tilt) + "°";
+      if (data.tilt < 20) setTag(el("tiltTag"), "ok", "Upright");
+      else if (data.tilt < tiltThreshold) setTag(el("tiltTag"), "warn", "Leaning");
+      else setTag(el("tiltTag"), "bad", "Lying down");
+    }
+
+    // impact
+    if (data.accel !== undefined) {
+      el("accelValue").textContent = data.accel.toFixed(1) + " g";
+      if (data.accel > impactThreshold) setTag(el("accelTag"), "bad", "Hard hit");
+      else if (data.accel > 1.6) setTag(el("accelTag"), "warn", "Bump");
+      else setTag(el("accelTag"), "ok", "Normal");
+    }
+
+    // log + sound when the state changes
+    if (state !== lastState) {
+      if (lastState !== null) {
+        addLog(s.big);
+        if (s.cls === "bad") beep(3);
+        else if (s.cls === "warn") beep(1);
+      }
+      lastState = state;
+    }
+  }
+
+  function addLog(text) {
+    const list = el("logList");
+    const empty = list.querySelector(".empty");
+    if (empty) empty.remove();
+    const li = document.createElement("li");
+    const t = document.createElement("time");
+    t.textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+    const span = document.createElement("span");
+    span.textContent = text;
+    li.append(t, span);
+    list.prepend(li);
+  }
+
+  // short beeps on the laptop so a caregiver notices
+  let audioCtx = null;
+  function beep(times) {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      for (let i = 0; i < times; i++) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.value = 1200;
+        gain.gain.value = 0.2;
+        osc.connect(gain).connect(audioCtx.destination);
+        const start = audioCtx.currentTime + i * 0.35;
+        osc.start(start);
+        osc.stop(start + 0.2);
+      }
+    } catch (e) { /* sound is optional */ }
+  }
+
+  // ---------- read one line from the Arduino ----------
+  // format: tof:120,touch:1,ir:0,cap:2345,accel:1.02,tilt:4,fall:0,cd:0
+  //   tof   = distance in cm (0 = nothing in range)
+  //   touch = 1 when the handle is held, else 0
+  //   ir    = 1 when the IR sensor sees something at head height, else 0
+  //   cap   = raw capacitive reading (optional, for tuning)
+  //   accel = biggest acceleration in g since the last line
+  //   tilt  = degrees from upright
+  //   fall  = 0 none, 1 checking a bump, 2 countdown, 3 alarm
+  //   cd    = seconds left in the countdown
+  function handleLine(line) {
+    const data = {};
+    line.trim().split(",").forEach((part) => {
+      const pieces = part.split(":");
+      if (pieces.length === 2) {
+        const num = parseFloat(pieces[1]);
+        if (!isNaN(num)) data[pieces[0].trim()] = num;
+      }
+    });
+    if (data.touch === undefined) return;   // ignore event/error text and partial lines
+    lastDataAt = Date.now();
+    clearStale();
+    update(data);
+  }
+
+  // ---------- USB connection (Chrome / Edge only) ----------
+  function setConnected(on, label) {
+    el("connPill").textContent = label;
+    el("connPill").className = "pill" + (on ? " on" : "");
+    el("connectBtn").textContent = on ? "Disconnect" : "Connect cane";
+  }
+
+  async function connect() {
+    if (port) { await disconnect(); return; }
+    stopDemo();
+    try {
+      port = await navigator.serial.requestPort();
+      await port.open({ baudRate: baudRate });
+      lastDataAt = Date.now();
+      lastState = null;
+      setConnected(true, "Connected");
+      addLog("Cane connected");
+      readLoop();
+    } catch (err) {
+      port = null;
+      if (err.name !== "NotFoundError") {
+        showNotice("Couldn't connect: " + err.message + ". Close the Arduino IDE Serial Monitor and Serial Plotter, then try again.");
+      }
+    }
+  }
+
+  async function readLoop() {
+    const decoder = new TextDecoderStream();
+    const closed = port.readable.pipeTo(decoder.writable).catch(() => {});
+    reader = decoder.readable.getReader();
+    let buffer = "";
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const lines = buffer.split("\n");
+        buffer = lines.pop();
+        lines.forEach(handleLine);
+      }
+    } catch (e) {
+      addLog("Cane disconnected");
+    } finally {
+      reader.releaseLock();
+      await closed;
+    }
+  }
+
+  async function disconnect() {
+    try {
+      if (reader) await reader.cancel();
+      if (port) await port.close();
+    } catch (e) {}
+    port = null;
+    reader = null;
+    setConnected(false, "Not connected");
+    clearStale();
+  }
+
+  function showNotice(text) {
+    el("notice").textContent = text;
+    el("notice").classList.add("show");
+  }
+
+  function clearStale() {
+    if (staleShown) {
+      staleShown = false;
+      el("notice").classList.remove("show");
+    }
+  }
+
+  // warn if the cane is connected but not sending data
+  setInterval(() => {
+    const live = port || demoTimer;
+    if (live && Date.now() - lastDataAt > staleMs && !staleShown) {
+      staleShown = true;
+      showNotice("Connected, but no data from the cane. Check that the sketch is uploaded and set to " + baudRate + " baud.");
+    }
+  }, 1000);
+
+  // ---------- demo mode (no cane needed) ----------
+  function stopDemo() {
+    if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
+    el("demoBtn").textContent = "Demo mode";
+  }
+
+  function startDemo() {
+    if (demoTimer) { stopDemo(); setConnected(false, "Not connected"); return; }
+    if (port) disconnect();
+    setConnected(true, "Demo");
+    el("connectBtn").textContent = "Connect cane";
+    el("demoBtn").textContent = "Stop demo";
+    lastState = null;
+    let t = 0;
+    demoTimer = setInterval(() => {
+      t += 0.1;
+      const loop = t % 32;
+      const d = {
+        tof: Math.max(0, Math.round(220 - loop * 7)),
+        touch: 1,
+        ir: loop > 8 && loop < 10 ? 1 : 0,
+        cap: Math.round(2800 + Math.random() * 400),
+        accel: +(1 + Math.random() * 0.2).toFixed(2),
+        tilt: Math.round(6 + Math.random() * 6),
+        fall: 0,
+        cd: 0
+      };
+      if (d.tof < 25) d.tof = 0;
+      if (loop > 12 && loop < 12.2) { d.accel = 4.2; d.fall = 1; }
+      if (loop >= 12.2 && loop < 15) { d.tilt = 88; d.touch = 0; d.cap = 120; d.fall = 1; }
+      if (loop >= 15 && loop < 20) { d.tilt = 88; d.touch = 0; d.cap = 120; d.fall = 2; d.cd = Math.ceil(20 - loop); }
+      if (loop >= 20 && loop < 25) { d.tilt = 88; d.touch = 0; d.cap = 120; d.fall = 3; }
+      handleLine(Object.entries(d).map(([k, v]) => k + ":" + v).join(","));
+    }, 100);
+  }
+
+  // ---------- start ----------
+  el("connectBtn").addEventListener("click", connect);
+  el("demoBtn").addEventListener("click", startDemo);
+
+  if (!("serial" in navigator)) {
+    el("connectBtn").disabled = true;
+    showNotice("This browser can't talk to the cane over USB. Open this page in Google Chrome or Microsoft Edge on a laptop. Demo mode still works here.");
+  } else {
+    navigator.serial.addEventListener("disconnect", () => {
+      port = null;
+      setConnected(false, "Not connected");
+      addLog("Cane unplugged");
+    });
+  }
+</script>
+</body>
+</html>
